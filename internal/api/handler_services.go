@@ -46,11 +46,14 @@ func serviceRequestAllowed(w http.ResponseWriter, status workspacesvc.Status, r 
 	// should not become public merely because a status projection synthesized a
 	// published URL.
 	directPublished := status.PublishMode == "direct"
-	if apiReadOnly && !directPublished && isMutationMethod(r.Method) {
+	// Services with a published URL expect external traffic (webhooks, etc.)
+	// and should not be gated by CSRF or loopback checks.
+	hasPublishedURL := status.URL != ""
+	if apiReadOnly && !directPublished && !hasPublishedURL && isMutationMethod(r.Method) {
 		problemServiceReadOnly.writeTo(w)
 		return false
 	}
-	if !directPublished {
+	if !directPublished && !hasPublishedURL {
 		internalProxyRequest := r.Header.Get("X-GC-Request") != ""
 		if !isLoopbackRemoteAddr(r.RemoteAddr) && !internalProxyRequest {
 			problemServiceRouteNotFound.writeTo(w)
